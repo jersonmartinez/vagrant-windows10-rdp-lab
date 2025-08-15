@@ -1,0 +1,14 @@
+# ========================================
+# Vagrant Windows 10 Lab Environment
+# ========================================
+
+# Vagrant specific files
+.vagrant/
+Vagrantfile.local
+Vagrantfile.local.rb
+
+# Environment configuration files
+.env.vagrant
+.env.vagrant.local
+.env.vagrant.*.local
+.vscode/

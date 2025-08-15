@@ -1,0 +1,180 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+# Windows 10 Lab Environment - Advanced Modular Configuration
+# This example shows how to use the modular installation system with different configurations
+
+Vagrant.configure("2") do |config|
+  # Load environment variables from .env.vagrant file
+  env_vars = {}
+  env_file = File.join(File.dirname(__FILE__), ".env.vagrant")
+  
+  if File.exist?(env_file)
+    File.readlines(env_file).each do |line|
+      next if line.strip.start_with?("#") || line.strip.empty?
+      k, v = line.strip.split('=', 2)
+      env_vars[k] = v if k && v
+    end
+  end
+
+  # Box configuration
+  config.vm.box = env_vars["VAGRANT_BOX"] || "gusztavvargadr/windows-10"
+  config.vm.box_version = env_vars["VAGRANT_BOX_VERSION"] || "2506.0.0"
+
+  # VirtualBox provider configuration
+  config.vm.provider "virtualbox" do |vb|
+    vb.name = env_vars["VAGRANT_VM_NAME"] || "Win10-BatchLab"
+    vb.memory = (env_vars["VAGRANT_VM_RAM"] || 16384).to_i
+    vb.cpus = (env_vars["VAGRANT_VM_CPUS"] || 4).to_i
+    
+    # Optimize graphics and performance
+    vb.customize ["modifyvm", :id, "--vram", "128"]
+    vb.customize ["modifyvm", :id, "--ioapic", "on"]
+    vb.customize ["modifyvm", :id, "--graphicscontroller", "vmsvga"]
+    vb.customize ["modifyvm", :id, "--clipboard", "bidirectional"]
+    vb.customize ["modifyvm", :id, "--draganddrop", "bidirectional"]
+  end
+
+  # Network configuration
+  rdp_port = (env_vars["VAGRANT_RDP_PORT"] || 3389).to_i
+  config.vm.network "forwarded_port", guest: 3389, host: rdp_port, auto_correct: true
+  host_only_ip = env_vars["VAGRANT_HOST_ONLY_IP"] || "192.168.56.10"
+  config.vm.network "private_network", ip: host_only_ip
+
+  # Disable shared folders for security
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  # Provisioning: Create user and enable RDP
+  config.vm.provision "shell", 
+    path: "provision/create-user.ps1",
+    env: {
+      "VAGRANT_WIN_USER" => env_vars["VAGRANT_WIN_USER"] || "batchtester",
+      "VAGRANT_WIN_PASS" => env_vars["VAGRANT_WIN_PASS"] || "P@ssw0rd123"
+    }
+
+  # Provisioning: Install VirtualBox Guest Additions
+  config.vm.provision "shell", 
+    path: "provision/install-guest-additions.ps1"
+
+  # Provisioning: Copy scripts to VM
+  scripts_source = env_vars["VAGRANT_SCRIPTS_PATH"] || "./provision/scripts"
+  scripts_dest = env_vars["VAGRANT_SCRIPTS_DESTINATION"] || "C:/BatchScripts"
+  
+  config.vm.provision "file", 
+    source: scripts_source, 
+    destination: scripts_dest
+
+  # Provisioning: Configure Windows for development
+  config.vm.provision "shell", 
+    path: "provision/configure-windows.ps1"
+
+
+
+  # ========================================
+  # MODULAR DEVELOPMENT TOOLS INSTALLATION
+  # ========================================
+  
+  # Option 1: Install minimal development environment
+  # Uncomment this section for minimal installation
+  # config.vm.provision "shell", 
+  #   path: "provision/install-dev-tools.ps1",
+  #   args: [
+  #     "-ToolsToInstall", "notepadplusplus,git",
+  #     "-CreateShortcuts", "true"
+  #   ]
+
+  # Option 2: Install only editors
+  # Uncomment this section for editors only
+  # config.vm.provision "shell", 
+  #   path: "provision/install-dev-tools.ps1",
+  #   args: [
+  #     "-ToolsToInstall", "notepadplusplus,vscode",
+  #     "-CreateShortcuts", "true"
+  #   ]
+
+  # Option 3: Install only utilities
+  # Uncomment this section for utilities only
+  # config.vm.provision "shell", 
+  #   path: "provision/install-dev-tools.ps1",
+  #   args: [
+  #     "-ToolsToInstall", "7zip,git",
+  #     "-CreateShortcuts", "true"
+  #   ]
+
+  # Option 4: Install full development environment (default)
+  # Uncomment this section for complete installation
+  config.vm.provision "shell", 
+    path: "provision/install-dev-tools.ps1",
+    args: [
+      "-ToolsToInstall", "notepadplusplus,7zip,git,vscode,microsoft-windows-terminal",
+      "-CreateShortcuts", "true"
+    ]
+
+  # Option 5: Skip automatic installation and install manually later
+  # Uncomment this section to skip automatic installation
+  # config.vm.provision "shell", 
+  #   path: "provision/install-dev-tools.ps1",
+  #   args: [
+  #     "-ToolsToInstall", "",
+  #     "-CreateShortcuts", "false"
+  #   ]
+
+  # Post-provisioning: Display connection information
+  config.vm.post_up_message = <<-MESSAGE
+    ========================================
+    Windows 10 Lab Environment Ready!
+    ========================================
+    
+    VM Name: #{env_vars["VAGRANT_VM_NAME"] || "Win10-BatchLab"}
+    RDP Host: 127.0.0.1
+    RDP Port: #{rdp_port} (use 'vagrant port' to verify)
+    Username: #{env_vars["VAGRANT_WIN_USER"] || "batchtester"}
+    Password: #{env_vars["VAGRANT_WIN_PASS"] || "P@ssw0rd123"}
+    
+    Scripts Location: #{scripts_dest}
+    
+    ========================================
+    MODULAR INSTALLATION SYSTEM
+    ========================================
+    
+    After connecting via RDP, you can use the modular installation system:
+    
+    PowerShell Commands:
+    . "C:\\BatchScripts\\provision\\install-dev-tools-modular.ps1"
+    
+    Available Functions:
+    - Install-SpecificTools -Tools @('notepadplusplus', 'git')
+    - Install-Editors
+    - Install-Utilities  
+    - Install-TerminalTools
+    - Install-MinimalDev
+    - Install-FullDev
+    - Show-InstallationStatus
+    - Repair-InstalledTools
+    - Uninstall-Tools -Tools @('notepadplusplus')
+    
+    Examples:
+    # Install minimal environment
+    Install-MinimalDev
+    
+    # Install specific tools
+    Install-SpecificTools -Tools @('vscode', 'microsoft-windows-terminal')
+    
+    # Check what's installed
+    Show-InstallationStatus
+    
+    # Repair installations
+    Repair-InstalledTools
+    
+    ========================================
+    COMMANDS
+    ========================================
+    - vagrant rdp          # Connect via RDP
+    - vagrant ssh          # Connect via SSH (if available)
+    - vagrant halt         # Shutdown VM
+    - vagrant destroy -f   # Remove VM completely
+    - vagrant provision    # Re-run provisioning
+    
+    ========================================
+  MESSAGE
+end 
